@@ -131,7 +131,7 @@ class EmEfAgent(SAONegotiator):
     1. Enhanced entropy-weighted frequency opponent model.
     2. Adaptive Boulware bidding with dynamic concession-rate estimation.
     3. ACNext + Nash-point + time-panic acceptance strategy.
-    4. Issue-targeted deception rotation for a uniform misleading signal.
+    4. Focused issue-targeted deception for preference concealment.
     """
 
     def __init__(
@@ -139,8 +139,7 @@ class EmEfAgent(SAONegotiator):
         *args,
         e: float = 0.20,
         deception_freq: float = 0.25,
-        min_utility: float = 0.45,
-        rotation_period: int = 5,
+        min_utility: float = 0.52,
         nash_radius: float = 0.05,
         **kwargs,
     ):
@@ -149,16 +148,12 @@ class EmEfAgent(SAONegotiator):
         self._e = e
         self._deception_freq = deception_freq
         self._min_utility = min_utility
-        self._rotation_period = rotation_period
         self._nash_radius = nash_radius
 
         self._opp_model: Optional[FreqModel] = None
         self._sorted_outcomes: list[Outcome] = []
         self._effective_min: float = min_utility
 
-        # Deception rotation state (reset in on_negotiation_start)
-        self._deception_rotation_order: list[int] = []
-        self._deception_rotation_pos: int = 0
         self._deception_issue_idx: int = 0
         self._deception_rounds: int = 0
 
@@ -198,14 +193,11 @@ class EmEfAgent(SAONegotiator):
         self._last_nash_update_bids = -10
         self._step_count = 0
 
-        # Initialise deception rotation starting with the highest-weight issue
         my_weights = self._my_weights()
         n = len(issues)
-        self._deception_rotation_order = sorted(
-            range(n), key=lambda i: my_weights[i], reverse=True
+        self._deception_issue_idx = (
+            max(range(n), key=lambda i: my_weights[i]) if n > 0 else 0
         )
-        self._deception_rotation_pos = 0
-        self._deception_issue_idx = self._deception_rotation_order[0] if n > 0 else 0
 
     # --------------------------------------------------------- NegMAS interface
 
@@ -400,6 +392,7 @@ class EmEfAgent(SAONegotiator):
         """
         if not self._sorted_outcomes or self.ufun is None:
             return None
+        self._deception_rounds += 1
         acceptable = [
             o for o in self._sorted_outcomes
             if float(self.ufun(o)) >= min_utility
@@ -422,7 +415,6 @@ class EmEfAgent(SAONegotiator):
             # self._sorted_outcomes is descending by utility, so first match = best utility.
             for o in acceptable[:300]:
                 if o[target_issue] == worst_val:
-                    self._deception_rounds += 1
                     return o
         except (AttributeError, IndexError, TypeError):
             pass
@@ -433,7 +425,6 @@ class EmEfAgent(SAONegotiator):
             sample,
             key=lambda b: self._deception_score_targeted(b, my_weights, target_issue),
         )
-        self._deception_rounds += 1
         return best_bid
 
     def _deception_score_targeted(
@@ -445,9 +436,9 @@ class EmEfAgent(SAONegotiator):
         """
         Score bid by how much it sacrifices the target issue.
 
-        The target issue receives 3× amplification; all other issues receive
-        0.3× to maintain a weak general deception signal. The final score is
-        high when the bid gives a poor value on the target issue.
+        The target issue receives strong amplification; all other issues receive
+        only a small weight. The final score is high when the bid gives a poor
+        value on the target issue.
         """
         issues = self.nmi.issues
         score = 0.0

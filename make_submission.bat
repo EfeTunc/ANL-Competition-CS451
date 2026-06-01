@@ -32,7 +32,10 @@ powershell -Command "$ProgressPreference = 'SilentlyContinue'; " ^
     "$_.FullName -notmatch '\\dist\\' -and " ^
     "$_.FullName -notmatch '\\.egg-info\\' -and " ^
     "$_.Name -ne 'README.md' -and " ^
+    "$_.Name -ne 'README.pdf' -and " ^
     "$_.Name -ne 'main.py' -and " ^
+    "$_.Name -ne 'group_n.py' -and " ^
+    "$_.Name -ne 'mynegotiator.py' -and " ^
     "$_.Name -ne 'pyproject.toml' -and " ^
     "$_.Name -ne 'uv.lock' -and " ^
     "$_.Name -ne '.gitignore' -and " ^
@@ -42,6 +45,10 @@ powershell -Command "$ProgressPreference = 'SilentlyContinue'; " ^
     "$_.Name -ne '.pre-commit-config.yaml' -and " ^
     "$_.Name -ne 'make_submission.sh' -and " ^
     "$_.Name -ne 'make_submission.bat' -and " ^
+    "$_.Name -ne 'run_compare.py' -and " ^
+    "$_.Name -ne 'tune_variants.py' -and " ^
+    "$_.Name -ne 'restore_git_repos.sh' -and " ^
+    "$_.Name -ne 'restore_git_repos.bat' -and " ^
     "$_.Name -notlike '*.pyc' " ^
     "} | ForEach-Object { " ^
     "$relativePath = $_.FullName.Substring((Get-Location).Path.Length + 1); " ^

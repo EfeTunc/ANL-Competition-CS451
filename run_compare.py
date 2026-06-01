@@ -8,7 +8,7 @@ def run_tournament(label):
     from negmas.inout import Scenario
     from negmas.tournaments.neg.simple import cartesian_tournament
     from negmas.sao import BoulwareTBNegotiator, ConcederTBNegotiator
-    from group_n import EmEfAgent
+    from emef_agent import EmEfAgent
     from examples.boa import BOANeg
     from examples.map import MAPNeg
 

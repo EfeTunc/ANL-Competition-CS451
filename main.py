@@ -34,9 +34,9 @@ import typer
 from typing import Annotated
 
 try:
-    from .group_n import EmEfAgent
+    from .emef_agent import EmEfAgent
 except ImportError:
-    from group_n import EmEfAgent
+    from emef_agent import EmEfAgent
 
 MY_NEGOTIATOR = get_full_type_name(EmEfAgent)
 

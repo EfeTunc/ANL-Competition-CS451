@@ -23,7 +23,7 @@ allow-direct-references = true
 
 [tool.hatch.build.targets.wheel]
 packages = ["examples", "tests"]
-force-include = {"main.py" = "main.py", "group_n.py" = "group_n.py", "mynegotiator.py" = "mynegotiator.py", "README.md" = "README.md", "scenarios" = "scenarios"}
+force-include = {"main.py" = "main.py", "emef_agent.py" = "emef_agent.py", "README.md" = "README.md", "scenarios" = "scenarios"}
 
 [project.scripts]
 anl2026 = "main:app"

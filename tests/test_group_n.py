@@ -1,4 +1,4 @@
-"""Comprehensive tests for EmEfAgent in group_n.py."""
+"""Comprehensive tests for EmEfAgent in emef_agent.py."""
 
 from __future__ import annotations
 
@@ -7,7 +7,7 @@ from negmas.inout import Scenario
 from negmas.preferences.generators import generate_multi_issue_ufuns
 from negmas.sao import SAOMechanism
 
-from group_n import FreqModel, EmEfAgent
+from emef_agent import FreqModel, EmEfAgent
 
 
 # ---------------------------------------------------------------------------
@@ -289,38 +289,33 @@ class TestEmEfAgentVsOpponents:
 
 
 # ---------------------------------------------------------------------------
-# Deception rotation tests
+# Focused deception tests
 # ---------------------------------------------------------------------------
 
 
-class TestDeceptionRotation:
-    def test_deception_issue_rotates_after_enough_rounds(self, two_issue_scenario):
-        """Target issue index must change after rotation_period deception rounds."""
+class TestFocusedDeception:
+    def test_deception_runs_when_enabled(self, two_issue_scenario):
+        """Focused deception should run when enabled."""
         m = SAOMechanism(outcome_space=two_issue_scenario.outcome_space, n_steps=200)
-        agent = EmEfAgent(rotation_period=3, deception_freq=1.0)
+        agent = EmEfAgent(deception_freq=1.0)
         opp = EmEfAgent()
         m.add(agent, ufun=two_issue_scenario.ufuns[0])
         m.add(opp, ufun=two_issue_scenario.ufuns[1])
         m.run()
-        # After rotation_period deception rounds the issue should have advanced
-        # (may have looped back to 0 if only 1 issue, so just check it ran)
         assert agent._deception_rounds > 0
 
-    def test_rotation_order_initialised_by_weight(self, two_issue_scenario):
-        """Deception rotation order is by descending issue weight at start."""
+    def test_deception_issue_initialised_by_weight(self, two_issue_scenario):
+        """Focused deception starts from the highest-weight issue."""
         m = SAOMechanism(outcome_space=two_issue_scenario.outcome_space, n_steps=5)
         agent = EmEfAgent()
         opp = EmEfAgent()
         m.add(agent, ufun=two_issue_scenario.ufuns[0])
         m.add(opp, ufun=two_issue_scenario.ufuns[1])
         m.step()
-        order = agent._deception_rotation_order
         weights = agent._my_weights()
-        # Verify decreasing weight order
-        for rank in range(len(order) - 1):
-            assert weights[order[rank]] >= weights[order[rank + 1]] - 1e-9
+        assert agent._deception_issue_idx == max(range(len(weights)), key=lambda i: weights[i])
 
-    def test_single_issue_rotation_does_not_crash(self, one_issue_scenario):
+    def test_single_issue_deception_does_not_crash(self, one_issue_scenario):
         m = run_negotiation(one_issue_scenario)
         assert m.state.agreement is not None or m.state.timedout
 

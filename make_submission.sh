@@ -16,7 +16,10 @@ zip -r "$OUTPUT" . \
     -x "report/*" \
     -x "tests/*" \
     -x "README.md" \
+    -x "README.pdf" \
     -x "main.py" \
+    -x "group_n.py" \
+    -x "mynegotiator.py" \
     -x "pyproject.toml" \
     -x "uv.lock" \
     -x ".git/*" \
@@ -32,6 +35,10 @@ zip -r "$OUTPUT" . \
     -x ".pre-commit-config.yaml" \
     -x "make_submission.sh" \
     -x "make_submission.bat" \
+    -x "run_compare.py" \
+    -x "tune_variants.py" \
+    -x "restore_git_repos.sh" \
+    -x "restore_git_repos.bat" \
     -x "dist/*" \
     -x "pyrightconfig.json" \
     -x "dist" \
