@@ -1,4 +1,4 @@
-<<<<<<< HEAD
+
 # ANAC 2026 – Automated Negotiation League (ANL) Agent
 
 This repository contains our implementation of an automated negotiation agent developed for the **ANAC 2026 Automated Negotiation League (ANL)** using the **NegMAS framework**.
