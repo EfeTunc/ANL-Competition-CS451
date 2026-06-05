@@ -24,7 +24,6 @@ powershell -Command "$ProgressPreference = 'SilentlyContinue'; " ^
     "$_.FullName -notmatch '\\report\\' -and " ^
     "$_.FullName -notmatch '\\tests\\' -and " ^
     "$_.FullName -notmatch '\\.git\\' -and " ^
-    "$_.FullName -notmatch '\\.claude\\' -and " ^
     "$_.FullName -notmatch '\\.venv\\' -and " ^
     "$_.FullName -notmatch '\\__pycache__\\' -and " ^
     "$_.FullName -notmatch '\\.ruff_cache\\' -and " ^

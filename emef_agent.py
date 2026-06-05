@@ -11,11 +11,6 @@ from negmas.sao import SAONegotiator
 
 
 class FreqModel:
-    """
-    Enhanced frequency-based opponent model with entropy-weighted issue importance,
-    behavior classification, and dynamic concession exponent estimation.
-    """
-
     def __init__(self, issues):
         self.issues = issues
         self.n = len(issues)
@@ -64,14 +59,6 @@ class FreqModel:
         return "selfish"
 
     def estimate_concession_exponent(self) -> float:
-        """
-        Estimate the opponent's Boulware concession exponent from their bid history.
-
-        Uses the Faratin model: u(t) = u_min + span*(1 - t^(1/e)).
-        Solves for e at each observed (t, u) pair and returns the median.
-        Returns 1.0 (linear) when fewer than 6 observations are available.
-        Returns 0.1 (very Boulware) when utility range is essentially flat.
-        """
         if len(self.utility_history) < 6:
             return 1.0
         utils = self.utility_history
@@ -80,17 +67,15 @@ class FreqModel:
         u_min = min(utils)
         span = u_max - u_min
         if span < 0.02:
-            return 0.1  # flat trajectory → very Boulware
+            return 0.1
         estimates: list[float] = []
         for t_val, u_val in zip(times, utils):
             if t_val < 0.05 or t_val > 0.95:
                 continue
-            # Normalised utility: 1 = early/high (best for opponent), 0 = late/low
             r = (u_val - u_min) / span
             if r < 0.05 or r > 0.95:
                 continue
             try:
-                # r = 1 - t^(1/e)  →  t^(1/e) = 1 - r  →  e = log(t)/log(1-r)
                 log_t = math.log(t_val)
                 log_1r = math.log(1.0 - r)
                 if log_t < -1e-4 and log_1r < -1e-4:
@@ -124,16 +109,6 @@ class FreqModel:
 
 
 class EmEfAgent(SAONegotiator):
-    """
-    EmEfAgent for ANAC 2026 ANL.
-
-    BOA architecture with four key capabilities:
-    1. Enhanced entropy-weighted frequency opponent model.
-    2. Adaptive Boulware bidding with dynamic concession-rate estimation.
-    3. ACNext + Nash-point + time-panic acceptance strategy.
-    4. Focused issue-targeted deception for preference concealment.
-    """
-
     def __init__(
         self,
         *args,
@@ -157,7 +132,6 @@ class EmEfAgent(SAONegotiator):
         self._deception_issue_idx: int = 0
         self._deception_rounds: int = 0
 
-        # Nash bargaining cache
         self._nash_product: float = 0.0
         self._last_nash_update_bids: int = -10
 
@@ -165,10 +139,7 @@ class EmEfAgent(SAONegotiator):
 
     @property
     def opponent_ufun(self):
-        """Required by ANL 2026 scoring infrastructure to compute Kendall correlation."""
         return self._opp_model
-
-    # ------------------------------------------------------------------ setup
 
     def on_negotiation_start(self, state: SAOState) -> None:
         super().on_negotiation_start(state)
@@ -199,8 +170,6 @@ class EmEfAgent(SAONegotiator):
             max(range(n), key=lambda i: my_weights[i]) if n > 0 else 0
         )
 
-    # --------------------------------------------------------- NegMAS interface
-
     def respond(self, state: SAOState, source: str | None = None) -> ResponseType:
         _ = source
         offer = state.current_offer
@@ -217,30 +186,23 @@ class EmEfAgent(SAONegotiator):
         self._update_concession_rate()
         return self._bid(state)
 
-    # -------------------------------------------------------- acceptance logic
-
     def _accept(self, offer: Outcome, state: SAOState) -> bool:
         if self.ufun is None:
             return False
         offer_u = float(self.ufun(offer))
         reserved = float(self.ufun.reserved_value or 0.0)
 
-        # Hard floor
         if offer_u < reserved:
             return False
 
         target = self._target_adapted(state)
 
-        # Rule 1 – ACNext: accept if at least as good as what we would propose
         if offer_u >= target:
             return True
 
-        # Rule 2 – Nash-point acceptance: only late in game, within 10 % of target
-        # The opponent model is unreliable early; never accept below 90 % of target.
         if self._nash_accept(offer, offer_u, reserved, state, target):
             return True
 
-        # Rule 3 – Time panic: avoid no-deal near deadline
         panic_floor = max(reserved + 0.05, self._effective_min * 0.85)
         if self._time(state) > 0.90 and offer_u >= panic_floor:
             return True
@@ -255,19 +217,11 @@ class EmEfAgent(SAONegotiator):
         state: SAOState,
         acnext_target: float,
     ) -> bool:
-        """
-        Accept if the offer is near the estimated Nash bargaining solution, but only
-        after t > 0.70 and never below 90 % of the current ACNext target.
-
-        This prevents accepting bad agreements when the opponent model is still
-        inaccurate early in the negotiation.
-        """
         t = self._time(state)
         if t < 0.70:
             return False
         if self._opp_model is None or self._opp_model.total_bids < 10:
             return False
-        # Never widen acceptance more than 10 % below current ACNext target
         min_floor = max(reserved + 0.05, acnext_target * 0.90)
         if offer_u < min_floor:
             return False
@@ -278,7 +232,6 @@ class EmEfAgent(SAONegotiator):
         return offer_nash >= (1.0 - self._nash_radius) * self._nash_product
 
     def _refresh_nash_product(self) -> None:
-        """Update the cached Nash bargaining product every 5 opponent bids."""
         if self._opp_model is None or self._opp_model.total_bids < 5:
             return
         bids = self._opp_model.total_bids
@@ -293,29 +246,14 @@ class EmEfAgent(SAONegotiator):
         for o in self._sorted_outcomes[:limit]:
             own_u = float(self.ufun(o))
             if own_u < reserved:
-                break  # sorted descending; anything further is worse
+                break
             opp_u = float(self._opp_model(o))
             product = own_u * opp_u
             if product > best:
                 best = product
         self._nash_product = best
 
-    # ------------------------------------------------ dynamic concession rate
-
     def _update_concession_rate(self) -> None:
-        """
-        Adjust the Boulware exponent e based on the opponent's estimated style.
-
-        Changes are kept small (≤ 10 % of base) and only applied after 15 bids
-        so the model has time to stabilise.  The adjustment ensures our concession
-        speed loosely tracks the opponent:
-
-        - Very Boulware opponent (e_opp < 0.15): tiny increase so we make some
-          progress near the deadline and avoid a mutual no-deal.
-        - Fast conceder (e_opp > 3.0): tiny decrease — they are coming to us,
-          so we can stay slightly more patient.
-        - Otherwise: revert to base e.
-        """
         if self._opp_model is None or self._opp_model.total_bids < 15:
             return
         e_opp = self._opp_model.estimate_concession_exponent()
@@ -325,8 +263,6 @@ class EmEfAgent(SAONegotiator):
             self._e = max(self._e_base * 0.95, self._e_base - 0.01)
         else:
             self._e = self._e_base
-
-    # ----------------------------------------------------------- bidding logic
 
     def _bid(self, state: SAOState) -> Optional[Outcome]:
         target = self._target_adapted(state)
@@ -367,7 +303,6 @@ class EmEfAgent(SAONegotiator):
         for outcome in self._sorted_outcomes:
             if float(self.ufun(outcome)) >= target:
                 return outcome
-        # Fallback: best outcome at or above reserved value
         reserved = float(self.ufun.reserved_value or 0.0) if self.ufun else 0.0
         for outcome in self._sorted_outcomes:
             if float(self.ufun(outcome)) >= reserved:
@@ -378,18 +313,7 @@ class EmEfAgent(SAONegotiator):
         t = self._time(state)
         return (0.10 < t < 0.88) and (random.random() < self._deception_freq)
 
-    # ------------------------------------------------------- deception strategy
-
     def _deception_bid(self, min_utility: float) -> Optional[Outcome]:
-        """
-        Select a bid that maximally confuses the opponent's frequency model.
-
-        Strategy: always show the WORST value on our most important issue while
-        keeping own utility at or above min_utility.  This creates a concentrated
-        frequency signal on the worst value of the highest-weight issue, causing
-        the opponent's model to rank our most-preferred outcomes as least-preferred
-        — maximum Kendall anti-correlation with our true utility function.
-        """
         if not self._sorted_outcomes or self.ufun is None:
             return None
         self._deception_rounds += 1
@@ -403,7 +327,6 @@ class EmEfAgent(SAONegotiator):
         my_weights = self._my_weights()
         target_issue = max(range(len(my_weights)), key=lambda i: my_weights[i])
 
-        # Deterministically find the worst value for us on the target issue
         try:
             all_vals = list(iter(self.nmi.issues[target_issue]))
             ranked_asc = sorted(
@@ -411,15 +334,12 @@ class EmEfAgent(SAONegotiator):
                 key=lambda v: float(self.ufun.values[target_issue](v)),
             )
             worst_val = ranked_asc[0]
-            # Among acceptable bids, prefer those using the worst value on target issue.
-            # self._sorted_outcomes is descending by utility, so first match = best utility.
             for o in acceptable[:300]:
                 if o[target_issue] == worst_val:
                     return o
         except (AttributeError, IndexError, TypeError):
             pass
 
-        # Fallback: sample-based scoring
         sample = random.sample(acceptable, min(80, len(acceptable)))
         best_bid = max(
             sample,
@@ -433,13 +353,6 @@ class EmEfAgent(SAONegotiator):
         my_weights: list[float],
         target_issue: int,
     ) -> float:
-        """
-        Score bid by how much it sacrifices the target issue.
-
-        The target issue receives strong amplification; all other issues receive
-        only a small weight. The final score is high when the bid gives a poor
-        value on the target issue.
-        """
         issues = self.nmi.issues
         score = 0.0
         for i, (issue, w) in enumerate(zip(issues, my_weights)):
@@ -451,12 +364,10 @@ class EmEfAgent(SAONegotiator):
                 norm_rank = idx / max(len(ranked) - 1, 1)
             except (ValueError, AttributeError, TypeError):
                 norm_rank = 0.5
-            sacrifice = 1.0 - norm_rank   # 1 = worst value for us on this issue
+            sacrifice = 1.0 - norm_rank
             multiplier = 5.0 if i == target_issue else 0.1
             score += multiplier * w * sacrifice
         return score
-
-    # ---------------------------------------------------------------- helpers
 
     def _my_weights(self) -> list[float]:
         try:
